@@ -25,6 +25,13 @@
 </p>
 
 <p align="center">
+  <sub>
+    <b>兩種取得方式。</b> Microsoft Store 版本為付費版，可自動更新——購買即是對專案的支持。<br>
+    <a href="https://github.com/LumiBearStudio/SpanFinder/releases/latest"><b>GitHub 發行版</b></a>免費且功能完全相同，只需自行更新。
+  </sub>
+</p>
+
+<p align="center">
   <a href="../README.md">English</a> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">中文(简体)</a> | 中文(繁體) | <a href="README.de.md">Deutsch</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt.md">Português</a>
 </p>
 

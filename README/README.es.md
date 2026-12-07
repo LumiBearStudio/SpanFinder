@@ -25,6 +25,13 @@
 </p>
 
 <p align="center">
+  <sub>
+    <b>Dos formas de instalarlo.</b> La versión de Microsoft Store es de pago y se actualiza sola: comprarla financia el proyecto.<br>
+    La <a href="https://github.com/LumiBearStudio/SpanFinder/releases/latest"><b>versión de GitHub</b></a> es gratuita e incluye todas las funciones; la actualiza usted mismo.
+  </sub>
+</p>
+
+<p align="center">
   <a href="../README.md">English</a> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">中文(简体)</a> | <a href="README.zh-TW.md">中文(繁體)</a> | <a href="README.de.md">Deutsch</a> | Español | <a href="README.fr.md">Français</a> | <a href="README.pt.md">Português</a>
 </p>
 
