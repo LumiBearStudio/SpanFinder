@@ -443,7 +443,9 @@ public class SettingsService : ISettingsService
 
     public bool ShelfEnabled
     {
-        get => Get("ShelfEnabled", true);
+        // 기본값 off: Shelf 패널이 Miller 마지막 컬럼을 덮는다는 지적이 있어 기본 비활성으로 둔다.
+        // 설정 > Shelf 토글 또는 명령 팔레트에서 켤 수 있다.
+        get => Get("ShelfEnabled", false);
         set => Set("ShelfEnabled", value);
     }
 

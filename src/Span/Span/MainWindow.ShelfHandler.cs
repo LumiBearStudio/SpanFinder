@@ -32,6 +32,7 @@ namespace Span
         private DispatcherQueueTimer? _shelfCollapseTimer;
         private long _shelfClosedTick;       // HideShelf 쿨다운
         private bool _shelfIsCollapsed;      // 현재 축소(36px) 상태인지
+        private bool _shelfContentInitialized; // 저장 항목/UI/러버밴드 초기화를 1회 수행했는지
         private DispatcherQueueTimer? _shelfPointerTracker; // Full 상태에서 커서 위치 폴링
 
         private const double ShelfFullWidth = 270;
@@ -50,9 +51,7 @@ namespace Span
 
             if (!IsShelfEnabled) return;
 
-            LoadShelfFromSettings();
-            UpdateShelfUI();
-            InitializeShelfRubberBand();
+            EnsureShelfContentInitialized();
 
             // 복원된 항목이 있으면 바로 Collapsed(36px) 상태로 시작
             if (ViewModel.ShelfItems.Count > 0)
@@ -68,6 +67,22 @@ namespace Span
             }
         }
 
+        /// <summary>
+        /// 저장된 항목 복원 + UI 텍스트 + 러버밴드를 1회만 초기화한다.
+        /// ShelfEnabled가 꺼진 채 시작하면 InitializeShelf가 이걸 건너뛰므로,
+        /// 나중에 설정/단축키로 켤 때 ApplyShelfEnabledSetting에서 같은 초기화를 수행한다.
+        /// 중복 호출 시 저장 항목이 두 번 적재되지 않도록 플래그로 막는다.
+        /// </summary>
+        private void EnsureShelfContentInitialized()
+        {
+            if (_shelfContentInitialized) return;
+            _shelfContentInitialized = true;
+
+            LoadShelfFromSettings();
+            UpdateShelfUI();
+            InitializeShelfRubberBand();
+        }
+
         private void LoadShelfFromSettings()
         {
             var restored = ShelfSvc.LoadShelfItems();
@@ -80,6 +95,11 @@ namespace Span
 
         internal void SaveShelfToSettings()
         {
+            // Shelf가 이 세션 동안 한 번도 켜지지 않았다면 ShelfItems는 복원조차 되지 않아 비어 있다.
+            // 그 상태로 저장하면 사용자가 보관해 둔 항목을 빈 목록으로 덮어쓴다 → 저장을 건너뛴다.
+            // (ShelfEnabled 기본값이 off이므로 이 경로가 일반적인 경우가 됐다)
+            if (!_shelfContentInitialized) return;
+
             var settings = App.Current.Services.GetRequiredService<ISettingsService>();
             if (settings.ShelfSaveEnabled)
                 ShelfSvc.SaveShelfItems(ViewModel.ShelfItems);
@@ -343,7 +363,10 @@ namespace Span
             }
             else
             {
-                // ON → 아이템이 있으면 Collapsed(36px) 상태로 복원
+                // ON → 꺼진 채 시작했다면 저장된 항목을 지금 복원한다 (1회만)
+                EnsureShelfContentInitialized();
+
+                // 아이템이 있으면 Collapsed(36px) 상태로 복원
                 if (ViewModel.ShelfItems.Count > 0)
                 {
                     _shelfIsCollapsed = true;
