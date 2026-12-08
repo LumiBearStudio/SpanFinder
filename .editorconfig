@@ -1,0 +1,24 @@
+# SPAN Finder — 에디터 공통 설정
+#
+# 추가 이유: 리포에 이 파일이 없어서 누가 어떤 에디터로 저장하느냐에 따라 UTF-8 BOM이
+# 붙거나 떨어졌다. 그 결과 .cs 206개 중 BOM 20 / 비BOM 186으로 갈렸고, BOM만 바뀐
+# 변경이 git diff에 "1행 교체"로 올라오는 일이 반복됐다. 다수파(BOM 없음)로 고정한다.
+#
+# charset = utf-8 은 "BOM 없는 UTF-8"을 뜻한다. BOM을 붙이는 쪽은 utf-8-bom 이다.
+# C# 컴파일러는 BOM 유무와 무관하게 UTF-8로 읽으므로 한글 주석이 든 파일도 안전하다
+# (실제로 한글이 든 .cs 169개가 BOM 없이 빌드되고 있다).
+#
+# end_of_line 은 의도적으로 넣지 않았다. 현재 .cs가 CRLF 232 / LF 67로 섞여 있어서
+# 규칙을 박으면 에디터가 소수파 파일을 저장할 때마다 전체 줄을 다시 써서 diff를
+# 오염시킨다. 줄바꿈을 정리하려면 .gitattributes(text=auto eol=crlf)로 한 번에
+# 정규화한 뒤 여기에 추가하는 편이 맞다.
+#
+# insert_final_newline 도 같은 이유로 제외했다 (현재 실태 미확인).
+
+root = true
+
+[*.cs]
+charset = utf-8
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = false
