@@ -1,0 +1,41 @@
+name: tests
+
+# L1 only. L2(FlaUI) needs an interactive desktop session and a registered MSIX,
+# so it cannot run on a hosted runner — run it locally via tools/test/run-sweep.ps1.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: L1 unit + integration
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Span.Tests compiles the app sources directly instead of referencing
+      # Span.csproj, so it needs neither the WinUI workload nor MSIX packaging.
+      - name: Test (L1)
+        run: >
+          dotnet test src/Span/Span.Tests/Span.Tests.csproj
+          -c Debug -p:Platform=x64 --nologo
+          --logger "trx;LogFileName=unit.trx"
+          --results-directory TestResults
+
+      # Not executable here, but building it keeps the FlaUI suite from rotting
+      # silently when app APIs change.
+      - name: Build L2 (compile check only)
+        run: dotnet build src/Span/Span.UITests/Span.UITests.csproj -c Debug -p:Platform=x64 --nologo
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults/
+          if-no-files-found: warn
