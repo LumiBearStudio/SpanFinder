@@ -458,32 +458,50 @@ public class ExtractOperationTests
     private const string KoreanName = "주문서_한글파일.txt";
 
     [TestMethod]
-    public async Task Execute_KoreanNameCp949WithoutEfs_DecodesCorrectly()
+    public async Task Execute_LegacyCodePageNameWithoutEfs_DecodesCorrectly()
     {
-        // 반디집과 윈도우 탐색기 기본 압축이 실제로 만드는 형태: CP949 바이트 + EFS 비트 없음.
+        // 반디집과 윈도우 탐색기 기본 압축이 실제로 만드는 형태: 레거시 코드페이지 바이트 + EFS 비트 없음.
         // .NET Core는 Encoding.Default가 UTF-8이라 이 이름을 오디코딩한다(U+FFFD, 비가역).
+        // 지키려는 대상은 ExtractOperation이 ZipArchive에 ZipEntryNameEncoding.Instance를 넘기는 배선이다.
         //
-        // ZipEntryNameEncoding은 UTF-8이 아닌 이름을 이 PC의 시스템 코드페이지(GetACP)와 "형식" 설정의
-        // ANSI 코드페이지로 읽는다. 그래서 이 통합 테스트는 둘 중 하나가 949(한국어)일 때만 의미가 있다.
-        // 다른 로캘에서는 실패가 아니라 검증 불가로 처리한다(PR #74·#75 기여자 환경에서 실패로 보고됨).
-        // 코드페이지 조합별 판정은 ZipEntryNameEncodingTests가 PC 설정과 무관하게 검증한다.
-        // 테스트 안에서 컬처를 바꾸는 방식은 쓸 수 없다 — 디코더는 static 인스턴스라 프로세스에서
-        // 처음 쓰일 때 한 번만 코드페이지를 정하므로, 다른 테스트가 먼저 쓰면 효과가 없다.
+        // 전에는 이름을 CP949로 고정해서, 한국어 코드페이지가 아닌 PC에서는 검증 불가로 빠졌다
+        // — 즉 CI 러너(en-US)에서는 이 배선을 지켜주는 테스트가 아예 없었다.
+        // 이제는 이 PC의 디코더가 실제로 고를 코드페이지로 이름을 만들어 어디서나 돌아간다
+        // (한국어 PC에서는 전과 같이 CP949 경로를 탄다). 코드페이지 조합별 판정 자체는
+        // ZipEntryNameEncodingTests가 두 코드페이지를 직접 넣어 검증한다.
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
+        // 유효한 UTF-8이 아닌 바이트 두 개 — 0xB0은 단독으로 올 수 없는 연속 바이트다.
+        // 두 개를 쓰므로 2바이트 코드페이지에서도 선행 바이트가 뒤의 ASCII를 삼키지 않는다.
+        byte[] nameBytes = System.Text.Encoding.ASCII.GetBytes("ansi_")
+            .Concat(new byte[] { 0xB0, 0xA1 })
+            .Concat(System.Text.Encoding.ASCII.GetBytes(".txt"))
+            .ToArray();
+
+        // 기대값은 우선순위 규칙을 테스트에 복제하지 않고 디코더에게 직접 물어본다.
+        // Instance와 같은 두 코드페이지를 주므로 생산 경로가 내놓을 이름과 같다.
         int systemCodePage = System.Text.Encoding.GetEncoding(0).CodePage;
         int formatCodePage = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
-        if (systemCodePage != 949 && formatCodePage != 949)
-            Assert.Inconclusive($"Needs the Korean code page (949); system uses {systemCodePage}, format uses {formatCodePage}.");
+        string expected = new Span.Helpers.ZipEntryNameEncoding(systemCodePage, formatCodePage)
+            .GetString(nameBytes);
 
-        var zipPath = Path.Combine(_tempDir, "cp949.zip");
-        WriteRawZip(zipPath, System.Text.Encoding.GetEncoding(949).GetBytes(KoreanName), efs: false);
+        // 배선이 빠졌을 때 나오는 이름(UTF-8 오디코딩)과 달라야 이 테스트에 변별력이 있다.
+        // 쓸 수 있는 레거시 코드페이지가 없는 PC("Beta: Use Unicode UTF-8" 등)에서만 걸린다.
+        string misdecoded = new System.Text.UTF8Encoding(false, false).GetString(nameBytes);
+        if (expected == misdecoded || expected.Contains('\uFFFD')
+            || expected.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            Assert.Inconclusive(
+                $"No usable legacy code page here (system {systemCodePage}, format {formatCodePage}).");
+
+        var zipPath = Path.Combine(_tempDir, "ansi-noefs.zip");
+        WriteRawZip(zipPath, nameBytes, efs: false);
         var destPath = Path.Combine(_tempDir, "extracted");
 
         var result = await new ExtractOperation(zipPath, destPath).ExecuteAsync();
 
         Assert.IsTrue(result.Success, result.ErrorMessage);
-        Assert.IsTrue(File.Exists(Path.Combine(destPath, KoreanName)),
-            "CP949 entry name (no EFS flag) must decode to the original Korean filename");
+        Assert.IsTrue(File.Exists(Path.Combine(destPath, expected)),
+            $"non-UTF-8 entry name (no EFS flag) must decode via the legacy code page, expected '{expected}'");
     }
 
     [TestMethod]
