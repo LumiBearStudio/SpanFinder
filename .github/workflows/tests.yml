@@ -3,6 +3,10 @@ name: tests
 # L1 only. L2(FlaUI) needs an interactive desktop session and a registered MSIX,
 # so it cannot run on a hosted runner — run it locally via tools/test/run-sweep.ps1.
 on:
+  # main에 PR 없이 바로 커밋하는 일이 많아, 직접 푸시도 게이트에 건다.
+  # PR은 대상 브랜치가 main이어도 push 이벤트가 아니므로 중복 실행되지 않는다.
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
