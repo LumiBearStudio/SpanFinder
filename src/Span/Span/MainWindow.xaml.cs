@@ -2072,20 +2072,69 @@ namespace Span
             // - 확대(패널 닫힘/창 확대): 재앵커 스킵. 우측 끝을 보던 중이었다면 ScrollViewer의
             //   자연 clamp(HO > newMax)가 정렬을 유지해 주고, 앞쪽 컬럼을 보던 중이었다면
             //   뷰가 그대로 유지된다 → "패널이 닫힐 때 뷰가 우측으로 점프" 차단.
-            // - 축소(패널 열림/창 축소): 직전에 우측 끝 정렬 상태였을 때만 재정렬(기존 UX 유지).
-            //   앞쪽 컬럼을 보던 중이었다면 뷰를 유지한다.
+            // - 축소(패널 열림/창 축소): 마지막 컬럼이 가려지게 될 때만 재정렬.
+            //   판정은 ShouldReanchorOnShrink 참조. 앞쪽 컬럼을 보던 중이었다면 뷰를 유지한다.
             if (e.NewSize.Width > e.PreviousSize.Width) return;
             if (e.NewSize.Width < 1) return; // Visible→Collapsed(W→0): 숨은 SV에 재앵커 불필요
-            double spacerW = GetMillerSpacer(leftScrollViewer)?.Width ?? 0;
-            if (double.IsNaN(spacerW)) spacerW = 0;
-            bool wasAtEnd = leftScrollViewer.HorizontalOffset + e.PreviousSize.Width
-                            >= leftScrollViewer.ExtentWidth - spacerW - 2;
-            if (!wasAtEnd) return;
+            if (!ShouldReanchorOnShrink(ViewModel.LeftExplorer, leftScrollViewer,
+                                        e.PreviousSize.Width, e.NewSize.Width)) return;
 
             // disableAnimation: 연속 드래그 축소 시 애니메이션 중간 HO 때문에 후속 이벤트의
-            // wasAtEnd 판정이 깨져 마지막 컬럼이 잘린 채 멈추는 체인 단절 방지 — 즉시 스냅이면
+            // 판정이 깨져 마지막 컬럼이 잘린 채 멈추는 체인 단절 방지 — 즉시 스냅이면
             // 각 이벤트 후 "우측 끝 정렬" 불변식이 재성립해 최종 뷰포트로 수렴한다.
             ScrollToLastColumn(ViewModel.LeftExplorer, leftScrollViewer, disableAnimation: true);
+        }
+
+        /// <summary>
+        /// 뷰포트 축소(미리보기 패널 열림 / 창 축소) 시 마지막 컬럼으로 재앵커할지 판단한다.
+        ///
+        /// 기존 조건은 "직전에 우측 끝 정렬"(wasAtEnd) 하나였다. 그런데 하위 폴더를 내려갈 때
+        /// AdjustSpacerAndScrollAfterReplace의 lastFullyVisible 분기가 Issue #57의 teleport를
+        /// 막으려고 일부러 스크롤하지 않으므로, "마지막 컬럼은 다 보이지만 우측 끝은 아닌" 상태가
+        /// 흔하다. 그 상태에서 미리보기를 열면 wasAtEnd=false로 걸러져 마지막 컬럼이 잘린 채
+        /// 방치됐다 (스토어 리뷰 지적: 컬럼이 충분히 밀려나지 않고 미리보기가 마지막 컬럼을 가림).
+        ///
+        /// 그래서 "마지막 컬럼이 축소 전에는 다 보였고 축소 후에는 안 보이는" 경우를 추가한다.
+        /// 앞쪽 컬럼을 보던 중이면 축소 전에도 마지막 컬럼이 안 보이므로 재앵커하지 않는다 →
+        /// #57의 teleport 방지 의도는 그대로 유지된다.
+        ///
+        /// 주의: Shelf는 레이아웃 공간을 차지하지 않는 오버레이(MainWindow.xaml의 ShelfPanel,
+        /// ZIndex 150)라 SizeChanged가 발생하지 않는다. Shelf가 마지막 컬럼을 덮는 문제는
+        /// 여기서 해결되지 않는다 — 별도 레이아웃 작업이 필요하다.
+        /// </summary>
+        private bool ShouldReanchorOnShrink(
+            ViewModels.ExplorerViewModel explorer, ScrollViewer sv, double previousWidth, double newWidth)
+        {
+            double spacerW = GetMillerSpacer(sv)?.Width ?? 0;
+            if (double.IsNaN(spacerW)) spacerW = 0;
+
+            // 기존 조건 — 직전에 우측 끝 정렬 상태였다
+            if (sv.HorizontalOffset + previousWidth >= sv.ExtentWidth - spacerW - 2) return true;
+
+            try
+            {
+                int count = explorer.Columns.Count;
+                if (count == 0) return false;
+
+                // 축소 시 ExtentWidth는 그대로이고 HO 최대값만 커지므로 HO는 클램프되지 않는다
+                // → 축소 전/후 판정에 같은 HorizontalOffset을 쓸 수 있다.
+                var control = GetMillerItems(sv);
+                double total = GetTotalColumnsActualWidth(control, count);
+                double lastWidth = total - GetTotalColumnsActualWidth(control, count - 1);
+                if (lastWidth <= 0) return false;
+
+                double ho = sv.HorizontalOffset;
+                // 왼쪽 경계 판정은 뷰포트와 무관하므로 축소 전/후 공통
+                if (ho > (total - lastWidth) + 0.5) return false;
+
+                bool wasVisible = total <= ho + previousWidth + 0.5;
+                bool isVisible = total <= ho + newWidth + 0.5;
+                return wasVisible && !isVisible;
+            }
+            catch
+            {
+                return false; // 측정 실패 시 기존 동작(재앵커 안 함) 유지
+            }
         }
 
         /// <summary>
@@ -2104,16 +2153,13 @@ namespace Span
                 return;
             }
 
-            // Issue #57 후속: 좌측과 동일 — 확대 시 스킵, 축소 시 직전 우측 끝 정렬 상태였을 때만 재정렬
+            // Issue #57 후속: 좌측과 동일 — 확대 시 스킵, 축소 시 마지막 컬럼이 가려지게 될 때만 재정렬
             if (e.NewSize.Width > e.PreviousSize.Width) return;
             if (e.NewSize.Width < 1) return; // Visible→Collapsed(W→0): 숨은 SV에 재앵커 불필요
-            double spacerW = GetMillerSpacer(MillerScrollViewerRight)?.Width ?? 0;
-            if (double.IsNaN(spacerW)) spacerW = 0;
-            bool wasAtEnd = MillerScrollViewerRight.HorizontalOffset + e.PreviousSize.Width
-                            >= MillerScrollViewerRight.ExtentWidth - spacerW - 2;
-            if (!wasAtEnd) return;
+            if (!ShouldReanchorOnShrink(ViewModel.RightExplorer, MillerScrollViewerRight,
+                                        e.PreviousSize.Width, e.NewSize.Width)) return;
 
-            // disableAnimation: 좌측과 동일 — 연속 축소 시 wasAtEnd 체인 단절 방지 (즉시 스냅)
+            // disableAnimation: 좌측과 동일 — 연속 축소 시 판정 체인 단절 방지 (즉시 스냅)
             ScrollToLastColumn(ViewModel.RightExplorer, MillerScrollViewerRight, disableAnimation: true);
         }
 
