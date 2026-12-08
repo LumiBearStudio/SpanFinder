@@ -50,3 +50,10 @@ github-docs
 
 # Test sweep output
 TestResults/
+
+# 내부 문서 — 공개 리포지터리이므로 올리지 않는다.
+# 스토어 실측 수치(뷰/설치/전환율), 시장별 분석, 가격 전략, 리뷰 답글 초안 포함.
+promo/
+
+# Windows 폴더 커스터마이즈 흔적 (어느 폴더에나 생긴다)
+desktop.ini
