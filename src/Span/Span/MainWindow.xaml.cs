@@ -1632,9 +1632,6 @@ namespace Span
             }
         }
 
-        /// <summary>
-        /// Win32 subclass procedure to intercept WM_DEVICECHANGE for USB hotplug detection.
-        /// </summary>
         // ---- Activation hook: press on an item of the inactive window (Explorer behaviour) ----
         // WinUI does not route mouse/pointer messages through the window procedure and activates the
         // window itself (SetForegroundWindow) on press. The CBT hook is the only common interception point.
@@ -1670,6 +1667,9 @@ namespace Span
             return CallNextHookEx(_cbtHook, nCode, wParam, lParam);
         }
 
+        /// <summary>
+        /// Win32 subclass procedure to intercept WM_DEVICECHANGE for USB hotplug detection.
+        /// </summary>
         private IntPtr WndProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, IntPtr uIdSubclass, IntPtr dwRefData)
         {
             if (uMsg == WM_DEVICECHANGE && wParam == (IntPtr)DBT_DEVNODES_CHANGED)
