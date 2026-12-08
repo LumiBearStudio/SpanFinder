@@ -40,7 +40,7 @@ public class UIStressTests
 
         for (int i = 0; i < tabCount; i++)
         {
-            Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+            SpanAppFixture.SafeCloseTab(_window!);
             Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(200));
         }
 

@@ -104,7 +104,7 @@ public class KeyboardShortcutTests
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(500));
         var viewModeBtn = SpanAppFixture.FindById(_window!, "Button_ViewMode");
         Assert.IsNotNull(viewModeBtn, "UI should remain functional after new tab");
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
     }
 

@@ -172,7 +172,7 @@ public class ScreenshotReviewTests
     private static void CloseSettingsTab(Window window)
     {
         SpanAppFixture.Focus(window);
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(window);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(500));
     }
 

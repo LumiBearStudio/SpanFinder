@@ -47,3 +47,6 @@ Logs/
 image.png
 pri_dump.xml
 github-docs
+
+# Test sweep output
+TestResults/

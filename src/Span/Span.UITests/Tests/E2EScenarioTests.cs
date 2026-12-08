@@ -75,7 +75,7 @@ public class E2EScenarioTests
 
         SpanAppFixture.NavigateToPath(_window!, SpanAppFixture.NavPath);
 
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(500));
 
         var backBtn = SpanAppFixture.FindById(_window!, "Button_Back");

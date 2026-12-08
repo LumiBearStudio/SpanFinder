@@ -43,7 +43,7 @@ public class NavigationTests
         Assert.IsNotNull(viewModeBtn, "View mode button should exist after creating new tab");
 
         // Close the new tab with Ctrl+W
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
     }
 

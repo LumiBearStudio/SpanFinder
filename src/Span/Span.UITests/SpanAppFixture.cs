@@ -9,18 +9,25 @@ namespace Span.UITests;
 /// <summary>
 /// Shared fixture that manages FlaUI automation handle to the SPAN Finder application.
 ///
-/// WinUI 3 apps require MSIX packaging and cannot be launched via Application.Launch().
-/// Tests attach to an already-running SPAN Finder process.
+/// WinUI 3 apps require MSIX packaging and cannot be launched via Application.Launch(),
+/// so the fixture activates the packaged app through the shell and attaches to it.
+/// It also relaunches the app if a test closes the last tab (which exits SPAN).
 ///
 /// Usage:
-///   1. Launch SPAN Finder from Visual Studio (F5) or Start Menu
-///   2. Run tests: dotnet test src/Span/Span.UITests/Span.UITests.csproj -p:Platform=x64
+///   dotnet test src/Span/Span.UITests/Span.UITests.csproj -p:Platform=x64
+///   (the dev MSIX must be registered — see tools/test/README.md)
 /// </summary>
 public static class SpanAppFixture
 {
     private static Application? _app;
     private static UIA3Automation? _automation;
     private static Window? _cachedWindow;
+
+    /// <summary>
+    /// Package AUMID. Running Span.exe directly shows no window because packaged
+    /// identity is required, so activation has to go through the shell.
+    /// </summary>
+    private const string Aumid = "LumiBearStudio.SPANFinder_zv1cz7a6mb9x2!App";
 
     /// <summary>
     /// Universal paths guaranteed to exist on any Windows machine.
@@ -57,9 +64,20 @@ public static class SpanAppFixture
             var processes = Process.GetProcessesByName("Span");
             if (processes.Length == 0)
             {
-                throw new InvalidOperationException(
-                    "No running SPAN Finder process found.\n" +
-                    "WinUI 3 apps require MSIX packaging — launch SPAN Finder from Visual Studio (F5) or Start Menu first.");
+                // A test may have closed the last tab, which exits the app. Relaunch
+                // rather than throw: otherwise every remaining test in the run
+                // cascade-fails on this one line (measured: 94 of 110 failures).
+                if (!TryLaunchApp())
+                {
+                    throw new InvalidOperationException(
+                        "SPAN Finder is not running and could not be launched.\n" +
+                        $"Tried: explorer.exe shell:AppsFolder\\{Aumid}\n" +
+                        "Check that the dev MSIX is registered (Add-AppxPackage -Register).");
+                }
+
+                processes = Process.GetProcessesByName("Span");
+                if (processes.Length == 0)
+                    throw new InvalidOperationException("SPAN Finder was launched but no process was found.");
             }
 
             _app = Application.Attach(processes[0]);
@@ -111,21 +129,71 @@ public static class SpanAppFixture
     }
 
     /// <summary>
-    /// Safely close the current tab. Only sends Ctrl+W if there is more than one tab.
-    /// Prevents accidentally closing the last tab (which would close the app).
+    /// True when a SPAN Finder process is alive.
     /// </summary>
-    public static void SafeCloseTab(Window window)
+    public static bool IsAppAlive() => Process.GetProcessesByName("Span").Length > 0;
+
+    /// <summary>
+    /// Activate the packaged app through the shell and wait for its main window.
+    /// Clears the cached FlaUI handles so the caller re-attaches to the new process.
+    /// </summary>
+    public static bool TryLaunchApp(int timeoutSeconds = 60)
     {
-        // Open a safety tab first, then close the two we want gone...
-        // Actually simpler: just check if we can still find the window after close.
-        // The safest approach: always open a new tab before closing, ensuring at least 2.
-        // But that changes semantics. Instead, just send Ctrl+W and hope for the best.
-        // The real fix is in the app: don't close on last tab. But we can't change that here.
-        // So we just add a delay and verify the app is still alive.
+        _cachedWindow = null;
+        _app = null;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{Aumid}")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            return false;
+        }
+
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed.TotalSeconds < timeoutSeconds)
+        {
+            Thread.Sleep(500);
+            var procs = Process.GetProcessesByName("Span");
+            if (procs.Length > 0 && procs[0].MainWindowHandle != IntPtr.Zero)
+            {
+                Thread.Sleep(2000);   // let the first navigation settle
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Close the current tab, then verify the app survived.
+    ///
+    /// Ctrl+W on the LAST tab exits SPAN. The tab strip is an ItemsRepeater and does not
+    /// appear in the UIA tree, so tests cannot count tabs and the close cannot be made
+    /// conditional. Every caller opens something first and closes it afterwards, so the
+    /// close is only dangerous when that open silently failed.
+    ///
+    /// Relaunches the app if the close killed it and returns false, keeping the damage
+    /// inside the calling test instead of taking down the rest of the run.
+    /// </summary>
+    public static bool SafeCloseTab(Window window)
+    {
         FlaUI.Core.Input.Keyboard.TypeSimultaneously(
             FlaUI.Core.WindowsAPI.VirtualKeyShort.CONTROL,
             FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_W);
         FlaUI.Core.Input.Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(500));
+
+        // The app force-kills itself once the last window closes, so give it a moment.
+        Thread.Sleep(500);
+        if (IsAppAlive()) return true;
+
+        Console.WriteLine("[SpanAppFixture] Ctrl+W closed the last tab and exited SPAN - relaunching.");
+        TryLaunchApp();
+        return false;
     }
 
     /// <summary>
@@ -162,9 +230,9 @@ public static class SpanAppFixture
     }
 
     /// <summary>
-    /// Navigate to a path via Ctrl+L address bar.
-    /// Ensures window focus before sending keyboard input.
-    /// Returns true if navigation was initiated successfully.
+    /// Navigate to a path via the Ctrl+L address bar and confirm the app actually got there.
+    /// Returns false when arrival could not be confirmed — callers must not write, delete or
+    /// rename anything after a false, because the app is still showing the previous folder.
     /// </summary>
     public static bool NavigateToPath(Window window, string path, int addressBarTimeoutMs = 5000)
     {
@@ -185,7 +253,73 @@ public static class SpanAppFixture
         FlaUI.Core.Input.Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(200));
         FlaUI.Core.Input.Keyboard.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.RETURN);
         FlaUI.Core.Input.Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(1000));
-        return true;
+
+        return WaitUntilFolderShown(window, path);
+    }
+
+    /// <summary>
+    /// Confirm the folder at <paramref name="path"/> is the one on screen.
+    ///
+    /// Typing a path and pressing Enter proves nothing. The previous implementation returned
+    /// true right after the keystrokes, so tests went on to copy, delete and F2-rename
+    /// whatever folder was still displayed — which was C:\Windows. The 2026-10-29 sweep
+    /// caught an inline rename starting on C:\Windows\appcompat; only NTFS permissions
+    /// stopped it from going through.
+    ///
+    /// Neither usable path readout exists in UIA: the breadcrumb is an ItemsRepeater (no peer)
+    /// and the Ctrl+L box exposes no Value pattern. So arrival is confirmed by looking for an
+    /// entry the folder is known to contain. This only works because
+    /// FileSystemViewModel.ToString() returns DisplayName — before that fix every item was
+    /// exposed to UIA as "Span.ViewModels.FileViewModel".
+    /// </summary>
+    public static bool WaitUntilFolderShown(Window window, string path, int timeoutMs = 6000)
+    {
+        string[] markers;
+        try
+        {
+            var entries = new DirectoryInfo(path).EnumerateFileSystemInfos()
+                .Where(e => (e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
+                .ToArray();
+
+            // Mirror the app's default order (folders first, then by name) so the markers are
+            // near the top of the list and therefore realized rather than virtualized away.
+            bool IsDir(FileSystemInfo e) => (e.Attributes & FileAttributes.Directory) != 0;
+            markers = entries.Where(IsDir).Select(e => e.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .Concat(entries.Where(e => !IsDir(e)).Select(e => e.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                .Take(5)
+                .ToArray();
+        }
+        catch
+        {
+            // Folder is gone or unreadable from the test process — nothing to assert against.
+            return false;
+        }
+
+        if (markers.Length == 0)
+        {
+            // Legitimately empty folder: there is no marker to look for.
+            Thread.Sleep(800);
+            return Directory.Exists(path);
+        }
+
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            foreach (var marker in markers)
+            {
+                if (window.FindFirstDescendant(cf => cf.ByName(marker)) != null) return true;
+
+                // "Show file extensions" off makes DisplayName drop the extension.
+                var bare = Path.GetFileNameWithoutExtension(marker);
+                if (!string.Equals(bare, marker, StringComparison.Ordinal) &&
+                    window.FindFirstDescendant(cf => cf.ByName(bare)) != null) return true;
+            }
+            Thread.Sleep(200);
+        }
+
+        Console.WriteLine($"[SpanAppFixture] navigation to '{path}' NOT confirmed in {timeoutMs}ms " +
+                          $"(looked for: {string.Join(", ", markers)}) - refusing to report success");
+        return false;
     }
 
     /// <summary>

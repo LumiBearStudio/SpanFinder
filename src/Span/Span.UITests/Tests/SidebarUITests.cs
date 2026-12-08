@@ -50,7 +50,7 @@ public class SidebarUITests
         Assert.IsNotNull(settingsScroll, "Settings scroll viewer should be visible after Ctrl+,");
 
         // Close settings tab
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
     }
 

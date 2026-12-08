@@ -108,7 +108,7 @@ public class SplitViewTests
         // (새 탭은 Home이므로 split disabled)
 
         // Tab 2 닫기 → Tab 1로 복귀
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(800));
 
         // Tab 1: 분할뷰 상태 복원 확인
@@ -139,7 +139,7 @@ public class SplitViewTests
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(800));
 
         // Settings 탭 닫기 (Ctrl+W)
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(800));
 
         // 원래 탭으로 복귀 → 분할뷰 복원 확인

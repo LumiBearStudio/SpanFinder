@@ -45,7 +45,7 @@ public class TabManagementTests
 
         for (int i = 0; i < 3; i++)
         {
-            Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+            SpanAppFixture.SafeCloseTab(_window!);
             Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(500));
         }
 
@@ -64,7 +64,7 @@ public class TabManagementTests
         var searchBox = SpanAppFixture.FindById(_window!, "TextBox_Search");
         Assert.IsNotNull(searchBox, "Search box should exist in new tab");
 
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
     }
 
@@ -77,7 +77,7 @@ public class TabManagementTests
         var settingsElement = SpanAppFixture.WaitForElement(_window!, "SettingsScrollViewer", 3000);
         Assert.IsNotNull(settingsElement, "Settings view should appear after Ctrl+,");
 
-        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_W);
+        SpanAppFixture.SafeCloseTab(_window!);
         Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
     }
 }
