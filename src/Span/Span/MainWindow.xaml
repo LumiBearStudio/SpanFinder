@@ -980,10 +980,13 @@
                                                         Background="{ThemeResource SpanBgMicaBrush}">
                                                     <Grid Loaded="OnMillerColumnContentGridLoaded" Unloaded="OnMillerColumnContentGridUnloaded"
                                                           PointerPressed="OnMillerColumnPointerPressed">
+                                                            <!-- Issue #82: 가로 ScrollViewer의 스크롤바는 컬럼 위에 겹쳐 그려진다(펼침 두께 12).
+                                                                 목록 끝에 같은 높이의 여백을 둬서 맨 아래까지 내리면 마지막 항목이 스크롤바 위로 올라오게 한다. -->
                                                             <ListView ItemsSource="{x:Bind Children, Mode=OneWay}" SelectedItem="{x:Bind SelectedChild, Mode=OneWay}"
                                                                       SelectionMode="Extended" IsItemClickEnabled="False"
                                                                       CanDragItems="True" AllowDrop="True"
                                                                       Background="Transparent"
+                                                                      Padding="0,0,0,12"
                                                                       ItemContainerStyle="{StaticResource MillerColumnItemStyle}"
                                                                       DragItemsStarting="OnDragItemsStarting" DragItemsCompleted="OnDragItemsCompleted"
                                                                       DragOver="OnColumnDragOver" Drop="OnColumnDrop" DragLeave="OnColumnDragLeave"
@@ -1425,10 +1428,13 @@
                                                         Background="{ThemeResource SpanBgMicaBrush}">
                                                     <Grid Loaded="OnMillerColumnContentGridLoaded" Unloaded="OnMillerColumnContentGridUnloaded"
                                                           PointerPressed="OnMillerColumnPointerPressed">
+                                                            <!-- Issue #82: 가로 ScrollViewer의 스크롤바는 컬럼 위에 겹쳐 그려진다(펼침 두께 12).
+                                                                 목록 끝에 같은 높이의 여백을 둬서 맨 아래까지 내리면 마지막 항목이 스크롤바 위로 올라오게 한다. -->
                                                             <ListView ItemsSource="{x:Bind Children, Mode=OneWay}" SelectedItem="{x:Bind SelectedChild, Mode=OneWay}"
                                                                       SelectionMode="Extended" IsItemClickEnabled="False"
                                                                       CanDragItems="True" AllowDrop="True"
                                                                       Background="Transparent"
+                                                                      Padding="0,0,0,12"
                                                                       ItemContainerStyle="{StaticResource MillerColumnItemStyle}"
                                                                       DragItemsStarting="OnDragItemsStarting" DragItemsCompleted="OnDragItemsCompleted"
                                                                       DragOver="OnColumnDragOver" Drop="OnColumnDrop" DragLeave="OnColumnDragLeave"
