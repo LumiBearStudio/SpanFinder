@@ -251,6 +251,7 @@ public sealed partial class SettingsModeView : UserControl
             ShowHiddenToggle.IsOn = _settings.ShowHiddenFiles;
             ShowExtensionsToggle.IsOn = _settings.ShowFileExtensions;
             CheckboxToggle.IsOn = _settings.ShowCheckboxes;
+            RememberFolderSortToggle.IsOn = _settings.RememberFolderSort;
             MillerClickCombo.SelectedIndex = _settings.MillerClickBehavior == "double" ? 1 : 0;
             ThumbnailToggle.IsOn = _settings.ShowThumbnails;
             QuickLookToggle.IsOn = _settings.EnableQuickLook;
@@ -449,6 +450,7 @@ public sealed partial class SettingsModeView : UserControl
         ShowHiddenToggle.Toggled += (s, e) => { if (!_isLoading) _settings.ShowHiddenFiles = ShowHiddenToggle.IsOn; };
         ShowExtensionsToggle.Toggled += (s, e) => { if (!_isLoading) _settings.ShowFileExtensions = ShowExtensionsToggle.IsOn; };
         CheckboxToggle.Toggled += (s, e) => { if (!_isLoading) _settings.ShowCheckboxes = CheckboxToggle.IsOn; };
+        RememberFolderSortToggle.Toggled += (s, e) => { if (!_isLoading) _settings.RememberFolderSort = RememberFolderSortToggle.IsOn; };
         ThumbnailToggle.Toggled += (s, e) => { if (!_isLoading) _settings.ShowThumbnails = ThumbnailToggle.IsOn; };
         QuickLookToggle.Toggled += (s, e) => { if (!_isLoading) _settings.EnableQuickLook = QuickLookToggle.IsOn; };
         WasdNavToggle.Toggled += (s, e) => { if (!_isLoading) _settings.EnableWasdNavigation = WasdNavToggle.IsOn; };
@@ -768,6 +770,10 @@ public sealed partial class SettingsModeView : UserControl
             ShowHiddenLabel.Text = _loc.Get("Settings_ShowHidden");
             ShowExtLabel.Text = _loc.Get("Settings_ShowExtensions");
             CheckboxLabel.Text = _loc.Get("Settings_CheckboxSelection");
+            RememberFolderSortLabel.Text = _loc.Get("Settings_RememberFolderSort");
+            RememberFolderSortDesc.Text = _loc.Get("Settings_RememberFolderSortDesc");
+            ResetFolderSortText.Text = _loc.Get("Settings_ResetFolderSort");
+            ToolTipService.SetToolTip(ResetFolderSortButton, _loc.Get("Settings_ResetFolderSortTip"));
             MillerLabel.Text = _loc.Get("Settings_MillerBehavior");
             MillerDesc.Text = _loc.Get("Settings_MillerBehaviorDesc");
             SingleClickItem.Content = _loc.Get("Settings_SingleClick");
@@ -2189,6 +2195,23 @@ public sealed partial class SettingsModeView : UserControl
 
         // 디바운스 제거 — DispatcherTimer가 안 터지는 케이스 회피. 직접 호출.
         RequestAccentApply();
+    }
+
+    /// <summary>Issue #83: 폴더별로 기억한 정렬을 모두 지운다. 지운 뒤에는 각 폴더가 전체 기본 정렬로 열린다.</summary>
+    private void OnResetFolderSort(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        try
+        {
+            FolderSortPreferences.Store.Clear();
+            FolderSortPreferences.Store.Flush();
+            ResetFolderSortText.Text = _loc.Get("Settings_ResetFolderSortDone");
+            ResetFolderSortButton.IsEnabled = false;
+            DebugLogger.Log("[Settings] 폴더별 정렬 초기화");
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.Log($"[Settings] 폴더별 정렬 초기화 실패: {ex.Message}");
+        }
     }
 
     private void OnResetCustomAccent(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

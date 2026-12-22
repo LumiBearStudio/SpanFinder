@@ -1483,6 +1483,22 @@
                                         <TextBlock x:Name="CheckboxLabel" Grid.Column="0" Text="체크박스 사용하여 항목 선택" Style="{StaticResource ToggleRowLabel}" />
                                         <ToggleSwitch x:Name="CheckboxToggle" Grid.Column="1" IsOn="False" OnContent="" OffContent="" />
                                     </Grid>
+                                    <Rectangle Height="1" Fill="{ThemeResource SpanBorderSubtleBrush}" Margin="48,0,0,0" />
+                                    <Grid Margin="48,0,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock x:Name="RememberFolderSortLabel" Text="폴더마다 정렬 기억" Style="{StaticResource ToggleRowLabel}" />
+                                            <TextBlock x:Name="RememberFolderSortDesc" Text="폴더에서 바꾼 정렬을 그 폴더에만 적용합니다" Style="{StaticResource SettingsCardDesc}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button x:Name="ResetFolderSortButton" Grid.Column="1" Click="OnResetFolderSort" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="ResetFolderSortText" Text="초기화" />
+                                        </Button>
+                                        <ToggleSwitch x:Name="RememberFolderSortToggle" Grid.Column="2" IsOn="True" OnContent="" OffContent="" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 

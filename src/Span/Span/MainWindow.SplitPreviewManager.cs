@@ -294,6 +294,7 @@ namespace Span
             SortByTypeItem.Text = _loc.Get("Type");
             SortAscendingItem.Text = _loc.Get("Ascending");
             SortDescendingItem.Text = _loc.Get("Descending");
+            SortApplyAllItem.Text = _loc.Get("Sort_ApplyToAllFolders");
             GroupBySubMenu.Text = _loc.Get("GroupBy");
             GroupByNoneItem.Text = _loc.Get("None");
             GroupByNameItem.Text = _loc.Get("Name");
@@ -326,6 +327,7 @@ namespace Span
             LeftSortByTypeItem.Text = _loc.Get("Type");
             LeftSortAscendingItem.Text = _loc.Get("Ascending");
             LeftSortDescendingItem.Text = _loc.Get("Descending");
+            LeftSortApplyAllItem.Text = _loc.Get("Sort_ApplyToAllFolders");
 
             // Left pane view mode menu items
             LeftVm_Miller.Text = _loc.Get("MillerColumns");
@@ -352,6 +354,7 @@ namespace Span
             RightSortByTypeItem.Text = _loc.Get("Type");
             RightSortAscendingItem.Text = _loc.Get("Ascending");
             RightSortDescendingItem.Text = _loc.Get("Descending");
+            RightSortApplyAllItem.Text = _loc.Get("Sort_ApplyToAllFolders");
 
             // Right pane view mode menu items
             RightVm_Miller.Text = _loc.Get("MillerColumns");

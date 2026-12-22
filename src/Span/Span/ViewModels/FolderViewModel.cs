@@ -278,6 +278,7 @@ namespace Span.ViewModels
         /// </summary>
         internal void MarkAsManuallyPopulated()
         {
+            _isVirtualListing = true;
             _isLoaded = true;
             IsLoading = false;
         }
@@ -641,16 +642,10 @@ namespace Span.ViewModels
                 }
 
                 // Sort on background thread
-                EnsureSortSettingsLoaded();
-
-                // Downloads folder override: always sort by DateModified descending
+                // 정렬 결정: 이 폴더에 기억된 정렬 → 다운로드(날짜 내림차순) → 전체 기본값 (Issue #83)
+                ResolveSortForLoad(_folderModel.Path);
                 bool isDownloads = Helpers.KnownFolderHelper.IsDownloadsFolder(_folderModel.Path);
                 Helpers.DebugLogger.Log($"[LoadFromCacheAsync] path='{_folderModel.Path}', isDownloads={isDownloads}, sortBy={_sortBy}");
-                if (isDownloads)
-                {
-                    _sortBy = "DateModified";
-                    _sortAscending = false;
-                }
 
                 return ApplySort(result, _sortBy, _sortAscending, mixFoldersAndFiles: isDownloads);
             }, token);
@@ -913,21 +908,10 @@ namespace Span.ViewModels
                 }
 
                 // Pre-sort in background thread to avoid UI thread blocking for large folders (10K+)
-                EnsureSortSettingsLoaded();
-
-                // Downloads folder override: always sort by DateModified descending
+                // 정렬 결정: 이 폴더에 기억된 정렬 → 다운로드(날짜 내림차순) → 전체 기본값 (Issue #83)
+                ResolveSortForLoad(folderPath);
                 bool isDl = Helpers.KnownFolderHelper.IsDownloadsFolder(folderPath);
                 Helpers.DebugLogger.Log($"[LoadFromDiskAsync] path='{folderPath}', isDownloads={isDl}, sortBy={_sortBy}");
-                if (isDl)
-                {
-                    _sortBy = "DateModified";
-                    _sortAscending = false;
-                }
-                else if (_sortBy == "Name" && s_defaultSortBy != "Name")
-                {
-                    _sortBy = s_defaultSortBy;
-                    _sortAscending = s_defaultSortAscending;
-                }
                 var sorted = ApplySort(result, _sortBy, _sortAscending, mixFoldersAndFiles: isDl);
 
                 return (sorted, folders, files, (string?)null, (string?)null);
@@ -954,6 +938,22 @@ namespace Span.ViewModels
         /// </summary>
         private string _sortBy = s_defaultSortBy;
         private bool _sortAscending = s_defaultSortAscending;
+
+        /// <summary>
+        /// 사용자가 이 인스턴스에서 직접 정렬을 고른 적이 있는지. true면 다시 불러올 때(F5 등)도
+        /// 그 정렬을 유지한다. false면 불러올 때마다 <see cref="ResolveDefaultSort"/>로 정한다.
+        /// (이전에는 "이름순 = 아직 안 정함"으로 취급해, 일부러 고른 이름순이 전체 기본값에 덮였다.)
+        /// </summary>
+        private bool _sortExplicit;
+
+        /// <summary>검색 결과 등 디스크 폴더 그대로가 아닌 목록. 경로가 실제 폴더와 같아도 정렬을 기억하지 않는다.</summary>
+        private bool _isVirtualListing;
+
+        /// <summary>이 폴더의 정렬을 폴더별로 기억할 수 있는지 (로컬·UNC 실제 폴더만, Issue #83).</summary>
+        internal bool CanRememberSort =>
+            !_isVirtualListing
+            && !Helpers.ArchivePathHelper.IsArchivePath(Path)
+            && Services.FolderSortStore.NormalizeKey(Path) != null;
 
         /// <summary>현재 정렬 기준("Name", "DateModified", "Size", "Type").</summary>
         public string CurrentSortBy => _sortBy;
@@ -985,13 +985,61 @@ namespace Span.ViewModels
             catch (Exception ex) { Helpers.DebugLogger.Log($"[FolderViewModel] Sort settings load failed: {ex.Message}"); }
         }
 
+        /// <summary>불러올 때 쓸 정렬을 정한다. 사용자가 이 인스턴스에서 고른 정렬이 있으면 그대로 둔다.</summary>
+        private void ResolveSortForLoad(string? folderPath)
+        {
+            EnsureSortSettingsLoaded();
+            if (_sortExplicit) return;
+            var (sortBy, ascending) = ResolveDefaultSort(folderPath, allowRemembered: !_isVirtualListing);
+            _sortBy = sortBy;
+            _sortAscending = ascending;
+        }
+
+        /// <summary>
+        /// 폴더를 열 때의 정렬 (Issue #83): ① 이 폴더에 기억된 정렬(기능이 켜져 있을 때)
+        /// → ② 다운로드 폴더면 수정한 날짜 내림차순 → ③ 전체 기본값.
+        /// Details 전용 기준(Location, Git)은 이름순으로 바꿔 돌려준다. 디스크 I/O 없음.
+        /// </summary>
+        internal static (string SortBy, bool Ascending) ResolveDefaultSort(string? folderPath, bool allowRemembered = true)
+        {
+            EnsureSortSettingsLoaded();
+            if (allowRemembered
+                && !string.IsNullOrEmpty(folderPath)
+                && !Helpers.ArchivePathHelper.IsArchivePath(folderPath)
+                && Services.FolderSortPreferences.Enabled
+                && Services.FolderSortPreferences.Store.TryGet(folderPath, out var remembered, out var rememberedAsc))
+            {
+                return (remembered is "Location" or "Git" ? "Name" : remembered, rememberedAsc);
+            }
+            if (!string.IsNullOrEmpty(folderPath) && Helpers.KnownFolderHelper.IsDownloadsFolder(folderPath))
+                return ("DateModified", false);
+            return (s_defaultSortBy, s_defaultSortAscending);
+        }
+
+        /// <summary>전체 기본 정렬을 바꾸고 저장한다 (폴더별 기억이 없는 폴더에 적용).</summary>
+        internal static void SetGlobalDefaultSort(string sortBy, bool ascending)
+        {
+            EnsureSortSettingsLoaded();
+            s_defaultSortBy = sortBy;
+            s_defaultSortAscending = ascending;
+            try
+            {
+                var settings = Windows.Storage.ApplicationData.Current.LocalSettings;
+                settings.Values["MillerSortBy"] = sortBy;
+                settings.Values["MillerSortAsc"] = ascending;
+            }
+            catch (Exception ex) { Helpers.DebugLogger.Log($"[FolderViewModel] Sort settings save failed: {ex.Message}"); }
+        }
+
         /// <summary>
         /// 정렬 기준 변경 후 현재 컬럼의 Children을 재정렬.
+        /// 사용자 동작(툴바·메뉴·단축키)에서만 부른다 — 여기서 정렬 선택을 저장하기 때문이다.
         /// </summary>
         public void SortChildren(string sortBy, bool ascending)
         {
             _sortBy = sortBy;
             _sortAscending = ascending;
+            _sortExplicit = true;
 
             // _allChildren 기준 정렬 (있으면), 없으면 Children 기준
             var source = _allChildren ?? Children.ToList();
@@ -1027,16 +1075,29 @@ namespace Span.ViewModels
                 OnPropertyChanged(nameof(TotalChildCount));
             }
 
-            // 설정 저장 (다음 앱 실행의 기본값으로 사용)
+            SaveSortChoice(sortBy, ascending);
+        }
+
+        /// <summary>
+        /// 사용자가 고른 정렬을 저장한다 (Issue #83).
+        /// 폴더별 기억이 켜져 있으면 이 폴더에만 저장하고 전체 기본값은 건드리지 않는다.
+        /// 꺼져 있으면 종전처럼 전체 기본값으로 저장하되, 다운로드 폴더(자동 날짜순)에서 바꾼 정렬은
+        /// 다른 모든 폴더로 퍼뜨리지 않는다.
+        /// </summary>
+        private void SaveSortChoice(string sortBy, bool ascending)
+        {
             try
             {
-                s_defaultSortBy = sortBy;
-                s_defaultSortAscending = ascending;
-                var settings = Windows.Storage.ApplicationData.Current.LocalSettings;
-                settings.Values["MillerSortBy"] = sortBy;
-                settings.Values["MillerSortAsc"] = ascending;
+                if (Services.FolderSortPreferences.Enabled)
+                {
+                    if (CanRememberSort)
+                        Services.FolderSortPreferences.Store.Set(Path, sortBy, ascending);
+                    return;
+                }
+                if (IsDownloadsFolder) return;
+                SetGlobalDefaultSort(sortBy, ascending);
             }
-            catch (Exception ex) { Helpers.DebugLogger.Log($"[FolderViewModel] Sort settings save failed: {ex.Message}"); }
+            catch (Exception ex) { Helpers.DebugLogger.Log($"[FolderViewModel] Sort choice save failed: {ex.Message}"); }
         }
 
         private static List<FileSystemViewModel> ApplySort(
@@ -1113,12 +1174,7 @@ namespace Span.ViewModels
             }
             else
             {
-                EnsureSortSettingsLoaded();
-                if (_sortBy == "Name" && s_defaultSortBy != "Name")
-                {
-                    _sortBy = s_defaultSortBy;
-                    _sortAscending = s_defaultSortAscending;
-                }
+                ResolveSortForLoad(Path);
                 sortedItems = ApplySort(items, _sortBy, _sortAscending);
             }
 

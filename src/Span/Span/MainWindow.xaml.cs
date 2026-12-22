@@ -1439,6 +1439,10 @@ namespace Span
                     SaveShelfToSettings();
                 }
 
+                // 폴더별 정렬 — 디바운스 대기 중인 변경을 바로 저장 (Issue #83)
+                try { Services.FolderSortPreferences.Flush(); }
+                catch (Exception ex) { Helpers.DebugLogger.Log($"[FolderSort] 종료 저장 실패: {ex.Message}"); }
+
                 // FileSystemWatcher 정리
                 _watcherService?.StopAll();
                 _networkShortcutsWatcher?.Dispose();
@@ -6180,6 +6184,8 @@ namespace Span
         // Sort menu opening - update checkmarks and icons
         private void OnSortMenuOpening(object sender, object e)
         {
+            SyncSortStateFromActiveFolder();
+
             // Clear all checkmarks
             SortByNameItem.KeyboardAcceleratorTextOverride = string.Empty;
             SortByDateItem.KeyboardAcceleratorTextOverride = string.Empty;
@@ -7194,12 +7200,14 @@ namespace Span
 
         void Services.IContextMenuHost.ApplySort(string field)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortField = field;
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         void Services.IContextMenuHost.ApplySortDirection(bool ascending)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortAscending = ascending;
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }

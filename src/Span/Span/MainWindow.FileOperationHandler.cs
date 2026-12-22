@@ -1943,36 +1943,42 @@ namespace Span
         // Sort handlers
         private void OnSortByName(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortField = "Name";
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         private void OnSortByDate(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortField = "Date";
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         private void OnSortBySize(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortField = "Size";
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         private void OnSortByType(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortField = "Type";
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         private void OnSortAscending(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortAscending = true;
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
 
         private void OnSortDescending(object sender, RoutedEventArgs e)
         {
+            SyncSortStateFromActiveFolder();
             _currentSortAscending = false;
             SortCurrentColumn(_currentSortField, _currentSortAscending);
         }
@@ -1993,6 +1999,55 @@ namespace Span
 
         private void OnGroupBySize(object sender, RoutedEventArgs e)
             => ((Services.IContextMenuHost)this).ApplyGroupBy("Size");
+
+        /// <summary>
+        /// 툴바·메뉴의 정렬 상태(창 단위)를 활성 폴더의 실제 정렬로 맞춘다 (Issue #83).
+        /// 폴더마다 정렬이 다를 수 있으므로, "날짜" 같은 기준만 바꿀 때 방향이 다른 폴더 것으로 섞이지 않게
+        /// 정렬 명령 직전과 메뉴를 열 때 호출한다.
+        /// </summary>
+        private void SyncSortStateFromActiveFolder()
+        {
+            var column = GetActiveSortColumn();
+            if (column == null || !column.IsAlreadyLoaded) return;
+            _currentSortField = column.CurrentSortBy == "DateModified" ? "Date" : column.CurrentSortBy;
+            _currentSortAscending = column.CurrentSortAscending;
+        }
+
+        /// <summary>
+        /// "모든 폴더에 적용": 지금 폴더의 정렬을 전체 기본값으로 삼고, 폴더별로 기억한 정렬을 모두 지운다.
+        /// Details 보기에서는 Details가 보여 주는 정렬을 Details 기본값으로도 삼는다.
+        /// </summary>
+        private void OnSortApplyToAllFolders(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string sortBy;
+                bool ascending;
+                var viewMode = (ViewModel.IsSplitViewEnabled && ViewModel.ActivePane == ActivePane.Right)
+                    ? ViewModel.RightViewMode : ViewModel.CurrentViewMode;
+                var details = viewMode == ViewMode.Details ? GetActiveDetailsView() : null;
+                if (details != null)
+                {
+                    (sortBy, ascending) = details.AdoptCurrentSortAsDefault();
+                    if (sortBy is "Location" or "Git") sortBy = "Name";
+                }
+                else
+                {
+                    SyncSortStateFromActiveFolder();
+                    sortBy = MapSortField(_currentSortField);
+                    ascending = _currentSortAscending;
+                }
+
+                FolderViewModel.SetGlobalDefaultSort(sortBy, ascending);
+                Services.FolderSortPreferences.Store.Clear();
+                Helpers.DebugLogger.Log($"[Sort] 모든 폴더에 적용: {sortBy} asc={ascending}");
+                ViewModel.ShowToast(_loc.Get("Toast_SortAppliedToAllFolders"));
+            }
+            catch (Exception ex)
+            {
+                Helpers.DebugLogger.Log($"[Sort] 모든 폴더에 적용 실패: {ex.Message}");
+            }
+        }
 
         /// <summary>
         /// 정렬 필드명 매핑: UI("Date") → FolderViewModel("DateModified").

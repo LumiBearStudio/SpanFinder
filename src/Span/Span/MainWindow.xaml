@@ -273,6 +273,7 @@
                                 <MenuFlyoutSeparator/>
                                 <MenuFlyoutItem x:Name="SortAscendingItem" Text="오름차순" Click="OnSortAscending"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74A;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                 <MenuFlyoutItem x:Name="SortDescendingItem" Text="내림차순" Click="OnSortDescending"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74B;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="SortApplyAllItem" Text="모든 폴더에 적용" Click="OnSortApplyToAllFolders"/>
                                 <MenuFlyoutSeparator/>
                                 <MenuFlyoutSubItem x:Name="GroupBySubMenu" Text="그룹화"><MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xF168;"/></MenuFlyoutSubItem.Icon>
                                     <MenuFlyoutItem x:Name="GroupByNoneItem" Text="없음" Click="OnGroupByNone"/>
@@ -867,6 +868,8 @@
                                         <MenuFlyoutItem x:Name="LeftSortDescendingItem" Text="내림차순" Click="OnSortDescending">
                                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74B;"/></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator/>
+                                        <MenuFlyoutItem x:Name="LeftSortApplyAllItem" Text="모든 폴더에 적용" Click="OnSortApplyToAllFolders"/>
                                     </MenuFlyout>
                                 </Button.Flyout>
                                 <FontIcon Glyph="&#xE8CB;" FontSize="11"/>
@@ -1349,6 +1352,8 @@
                                         <MenuFlyoutItem x:Name="RightSortDescendingItem" Text="내림차순" Click="OnSortDescending">
                                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74B;"/></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator/>
+                                        <MenuFlyoutItem x:Name="RightSortApplyAllItem" Text="모든 폴더에 적용" Click="OnSortApplyToAllFolders"/>
                                     </MenuFlyout>
                                 </Button.Flyout>
                                 <FontIcon Glyph="&#xE8CB;" FontSize="11"/>

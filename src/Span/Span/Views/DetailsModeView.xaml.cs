@@ -1016,6 +1016,11 @@ namespace Span.Views
         {
             if (sender is Button button && button.Tag is string sortBy)
             {
+                // Issue #83: 폴더별 정렬 기억이 켜져 있으면 이 폴더에만 저장하고,
+                // Details 기본 정렬(다른 폴더에 쓰이는 값)은 바꾸지 않는다.
+                // 기본 정렬을 보관해야 하므로 _currentSortBy를 바꾸기 전에 판단한다.
+                var rememberFolder = PrepareFolderSortChoice();
+
                 if (_currentSortBy == sortBy)
                 {
                     _isAscending = !_isAscending;
@@ -1024,6 +1029,12 @@ namespace Span.Views
                 {
                     _currentSortBy = sortBy;
                     _isAscending = true;
+                }
+
+                if (rememberFolder != null)
+                {
+                    try { Services.FolderSortPreferences.Store.Set(rememberFolder.Path, sortBy, _isAscending); }
+                    catch (Exception ex) { Helpers.DebugLogger.Log($"[DetailsModeView] Folder sort save failed: {ex.Message}"); }
                 }
 
                 SortItems(sortBy, _isAscending);
@@ -1140,10 +1151,11 @@ namespace Span.Views
         {
             try
             {
+                // 폴더별 정렬(다운로드 자동 정렬 포함)이 적용 중이면 그 값이 아니라 기본 정렬을 저장한다.
                 var composite = new ApplicationDataCompositeValue
                 {
-                    ["SortColumn"] = _currentSortBy,
-                    ["SortAscending"] = _isAscending,
+                    ["SortColumn"] = _isFolderSortOverride ? (_savedDefaultSortBy ?? "Name") : _currentSortBy,
+                    ["SortAscending"] = _isFolderSortOverride ? _savedDefaultAscending : _isAscending,
                     ["GroupBy"] = _currentGroupBy,
                     ["DateColumnVisible"] = _dateColumnVisible,
                     ["TypeColumnVisible"] = _typeColumnVisible,
@@ -1166,13 +1178,17 @@ namespace Span.Views
             {
                 if (_localSettings?.Values["DetailsViewSort"] is ApplicationDataCompositeValue composite)
                 {
+                    // 저장된 값은 Details 기본 정렬이다. 이미 폴더별 정렬이 적용 중이면(ApplyCurrentView가
+                    // 먼저 실행된 경우) 화면 정렬은 그대로 두고 기본값 자리만 채운다.
                     if (composite.TryGetValue("SortColumn", out var sortObj) && sortObj is string sortColumn)
                     {
-                        _currentSortBy = sortColumn;
+                        if (_isFolderSortOverride) _savedDefaultSortBy = sortColumn;
+                        else _currentSortBy = sortColumn;
                     }
                     if (composite.TryGetValue("SortAscending", out var ascObj) && ascObj is bool ascending)
                     {
-                        _isAscending = ascending;
+                        if (_isFolderSortOverride) _savedDefaultAscending = ascending;
+                        else _isAscending = ascending;
                     }
                     if (composite.TryGetValue("GroupBy", out var groupObj) && groupObj is string groupBy)
                     {
@@ -1180,6 +1196,7 @@ namespace Span.Views
                     }
 
                     SortItems(_currentSortBy, _isAscending);
+                    UpdateSortIndicators();
                     Helpers.DebugLogger.Log("[DetailsModeView] Sort settings restored");
                 }
             }
@@ -1768,37 +1785,90 @@ namespace Span.Views
         }
 
         /// <summary>
-        /// 다운로드 폴더 자동 정렬 상태 추적. 벗어날 때 원래 정렬로 복원.
+        /// 폴더별 정렬 적용 상태 (Issue #83). 기억된 정렬이 있는 폴더나 다운로드 폴더(자동 날짜순)에
+        /// 있는 동안 true이고, 그동안 Details 기본 정렬은 _savedDefault*에 보관했다가 벗어나면 되돌린다.
         /// </summary>
-        private bool _isAutoSortedForDownloads;
-        private string? _savedSortBeforeDownloads;
-        private bool _savedAscBeforeDownloads;
+        private bool _isFolderSortOverride;
+        private string? _savedDefaultSortBy;
+        private bool _savedDefaultAscending = true;
+
+        private void EnterFolderSortOverride()
+        {
+            if (_isFolderSortOverride) return;
+            _savedDefaultSortBy = _currentSortBy;
+            _savedDefaultAscending = _isAscending;
+            _isFolderSortOverride = true;
+        }
+
+        /// <summary>
+        /// "모든 폴더에 적용"(Issue #83): 지금 보이는 정렬을 Details 기본 정렬로 삼고 폴더별 적용 상태를 푼다.
+        /// 반환값은 그 정렬 — 호출자가 전체 기본값에도 반영한다.
+        /// </summary>
+        internal (string SortBy, bool Ascending) AdoptCurrentSortAsDefault()
+        {
+            _isFolderSortOverride = false;
+            _savedDefaultSortBy = null;
+            SaveSortSettings();
+            return (_currentSortBy, _isAscending);
+        }
+
+        /// <summary>
+        /// 헤더 클릭 정렬을 현재 폴더에 기억할 수 있으면 폴더별 적용 상태로 들어가(지금의 Details 기본 정렬을
+        /// 보관) 그 폴더를 돌려준다. 기능이 꺼져 있거나 기억할 수 없는 목록(검색 결과, 압축 내부, 원격)이면
+        /// null — 그때는 종전처럼 기본 정렬이 바뀐다.
+        /// </summary>
+        private FolderViewModel? PrepareFolderSortChoice()
+        {
+            try
+            {
+                if (!Services.FolderSortPreferences.Enabled) return null;
+                if (ViewModel?.CurrentFolder is not FolderViewModel folder || !folder.CanRememberSort) return null;
+                EnterFolderSortOverride();
+                return folder;
+            }
+            catch (Exception ex)
+            {
+                Helpers.DebugLogger.Log($"[DetailsModeView] Folder sort check failed: {ex.Message}");
+                return null;
+            }
+        }
 
         /// <summary>
         /// Called when ViewModel changes or sort completes. Re-applies all view settings.
-        /// Downloads folder: auto-override to DateModified descending.
+        /// 정렬: 이 폴더에 기억된 정렬 → 다운로드 폴더면 수정한 날짜 내림차순 → Details 기본 정렬.
         /// </summary>
         private void ApplyCurrentView()
         {
-            bool isDownloads = ViewModel?.CurrentFolder is FolderViewModel folder && folder.IsDownloadsFolder;
-
-            if (isDownloads)
+            string? folderSortBy = null;
+            bool folderAscending = true;
+            if (ViewModel?.CurrentFolder is FolderViewModel folder)
             {
-                if (!_isAutoSortedForDownloads)
+                if (folder.CanRememberSort
+                    && Services.FolderSortPreferences.Enabled
+                    && Services.FolderSortPreferences.Store.TryGet(folder.Path, out var remembered, out var rememberedAsc))
                 {
-                    _savedSortBeforeDownloads = _currentSortBy;
-                    _savedAscBeforeDownloads = _isAscending;
-                    _isAutoSortedForDownloads = true;
+                    folderSortBy = remembered;
+                    folderAscending = rememberedAsc;
                 }
-                _currentSortBy = "DateModified";
-                _isAscending = false;
+                else if (folder.IsDownloadsFolder)
+                {
+                    folderSortBy = "DateModified";
+                    folderAscending = false;
+                }
+            }
+
+            if (folderSortBy != null)
+            {
+                EnterFolderSortOverride();
+                _currentSortBy = folderSortBy;
+                _isAscending = folderAscending;
                 UpdateSortIndicators();
             }
-            else if (_isAutoSortedForDownloads)
+            else if (_isFolderSortOverride)
             {
-                _currentSortBy = _savedSortBeforeDownloads ?? "Name";
-                _isAscending = _savedAscBeforeDownloads;
-                _isAutoSortedForDownloads = false;
+                _currentSortBy = _savedDefaultSortBy ?? "Name";
+                _isAscending = _savedDefaultAscending;
+                _isFolderSortOverride = false;
                 UpdateSortIndicators();
             }
 

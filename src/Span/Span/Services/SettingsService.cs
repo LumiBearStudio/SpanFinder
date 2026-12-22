@@ -204,6 +204,17 @@ public class SettingsService : ISettingsService
         set => Set("ShowCheckboxes", value);
     }
 
+    /// <summary>Issue #83: 폴더마다 정렬 기억 (기본 켬). 정렬 결정 코드는 FolderSortPreferences.Enabled를 읽는다.</summary>
+    public bool RememberFolderSort
+    {
+        get => Get(FolderSortPreferences.SettingKey, true);
+        set
+        {
+            FolderSortPreferences.Enabled = value;
+            Set(FolderSortPreferences.SettingKey, value);
+        }
+    }
+
     public string MillerClickBehavior
     {
         get => Get("MillerClickBehavior", "single");
