@@ -44,6 +44,7 @@ namespace Span.Views
             {
                 _viewModel = value;
                 RootGrid.DataContext = _viewModel;
+                _groupRefresher.Attach(_viewModel);
             }
         }
 
@@ -59,10 +60,16 @@ namespace Span.Views
         private Helpers.RubberBandSelectionHelper? _rubberBandHelper;
         private Helpers.RightButtonDragHelper? _rightDragHelper;
         private bool _isSyncingSelection;
+        private readonly Helpers.GroupedItemsRefresher _groupRefresher;
 
         public IconModeView()
         {
             this.InitializeComponent();
+            _groupRefresher = new Helpers.GroupedItemsRefresher(
+                IconGridView,
+                () => _currentGroupBy != "None" && !string.IsNullOrEmpty(_currentGroupBy),
+                RebuildGroupedItems,
+                val => _isSyncingSelection = val);
 
             this.Loaded += (s, e) =>
             {
@@ -651,8 +658,16 @@ namespace Span.Views
         // ── Group By ──
         private string _currentGroupBy = "None";
 
-        public void ApplyGroupBy(string groupBy)
+        // 사용자가 이 보기에서 고른 그룹화 (다운로드 폴더의 자동 날짜 그룹 제외)
+        private string _userGroupBy = "None";
+
+        /// <summary>다운로드 폴더를 벗어날 때 사용자가 고른 그룹화로 되돌린다.</summary>
+        public void RestoreUserGroupBy() => ApplyGroupBy(_userGroupBy, isUserChoice: false);
+
+        public void ApplyGroupBy(string groupBy, bool isUserChoice = true)
         {
+            if (isUserChoice) _userGroupBy = groupBy;
+            if (_currentGroupBy == groupBy) return;
             _currentGroupBy = groupBy;
             RebuildGroupedItems();
         }
@@ -667,14 +682,7 @@ namespace Span.Views
             if (_currentGroupBy == "None" || string.IsNullOrEmpty(_currentGroupBy))
             {
                 // 그룹 해제 — 원래 바인딩 복원
-                IconGridView.ItemsSource = null;
-                IconGridView.SetBinding(
-                    GridView.ItemsSourceProperty,
-                    new Microsoft.UI.Xaml.Data.Binding
-                    {
-                        Path = new PropertyPath("CurrentItems"),
-                        Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay
-                    });
+                _groupRefresher.ShowUngrouped();
                 return;
             }
 
@@ -684,12 +692,7 @@ namespace Span.Views
                 .Select(g => new Helpers.ItemGroup(Helpers.GroupByHelper.StripSortPrefix(g.Key) + " (" + g.Count() + ")", g))
                 .ToList();
 
-            var cvs = new Microsoft.UI.Xaml.Data.CollectionViewSource
-            {
-                Source = groups,
-                IsSourceGrouped = true
-            };
-            IconGridView.ItemsSource = cvs.View;
+            _groupRefresher.Show(groups);
         }
 
         /// <summary>
@@ -773,6 +776,7 @@ namespace Span.Views
                     IconGridView.SelectedItem = null;
                 }
 
+                _groupRefresher.Detach();
                 _viewModel = null;
                 RootGrid.DataContext = null;
 

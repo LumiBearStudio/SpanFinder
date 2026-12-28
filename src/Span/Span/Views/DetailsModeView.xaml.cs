@@ -56,6 +56,7 @@ namespace Span.Views
             {
                 _viewModel = value;
                 RootGrid.DataContext = _viewModel;
+                _groupRefresher.Attach(_viewModel);
 
                 if (_viewModel != null && _isLoaded && !SuppressSortOnAssign)
                 {
@@ -106,6 +107,9 @@ namespace Span.Views
 
         // ── Feature #29: Group By ──
         private string _currentGroupBy = "None";
+        // 사용자가 고른 그룹화. 다운로드 폴더의 자동 날짜 그룹은 저장하지 않으려고 따로 둔다.
+        private string _userGroupBy = "None";
+        private readonly Helpers.GroupedItemsRefresher _groupRefresher;
 
         // ── Feature #30: Column Visibility ──
         private bool _dateColumnVisible = true;
@@ -123,9 +127,6 @@ namespace Span.Views
         private string _typeFilter = string.Empty;
         private string _sizeFilter = string.Empty; // "Empty", "Tiny", "Small", "Medium", "Large", "Huge", or ""
 
-        // Unfiltered items cache (for re-applying filters)
-        private List<FileSystemViewModel>? _unfilteredItems;
-
         private LocalizationService? _loc;
 
         public DetailsModeView()
@@ -140,6 +141,11 @@ namespace Span.Views
             }
 
             this.InitializeComponent();
+            _groupRefresher = new Helpers.GroupedItemsRefresher(
+                DetailsListView,
+                () => _currentGroupBy != "None" && !string.IsNullOrEmpty(_currentGroupBy),
+                ApplyFiltersAndGrouping,
+                val => _isSyncingSelection = val);
 
             this.Loaded += (s, e) =>
             {
@@ -1129,9 +1135,6 @@ namespace Span.Views
                     column.SelectedChild = savedSelection;
                 }
 
-                // Cache unfiltered items after sorting
-                _unfilteredItems = new System.Collections.Generic.List<FileSystemViewModel>(sortedList);
-
                 // Re-apply filters and grouping
                 ApplyFiltersAndGrouping();
 
@@ -1156,7 +1159,8 @@ namespace Span.Views
                 {
                     ["SortColumn"] = _isFolderSortOverride ? (_savedDefaultSortBy ?? "Name") : _currentSortBy,
                     ["SortAscending"] = _isFolderSortOverride ? _savedDefaultAscending : _isAscending,
-                    ["GroupBy"] = _currentGroupBy,
+                    // 이전 키 "GroupBy"에는 다운로드 자동 그룹이 섞여 저장됐으므로 이어받지 않는다.
+                    ["UserGroupBy"] = _userGroupBy,
                     ["DateColumnVisible"] = _dateColumnVisible,
                     ["TypeColumnVisible"] = _typeColumnVisible,
                     ["SizeColumnVisible"] = _sizeColumnVisible,
@@ -1190,9 +1194,10 @@ namespace Span.Views
                         if (_isFolderSortOverride) _savedDefaultAscending = ascending;
                         else _isAscending = ascending;
                     }
-                    if (composite.TryGetValue("GroupBy", out var groupObj) && groupObj is string groupBy)
+                    if (composite.TryGetValue("UserGroupBy", out var groupObj) && groupObj is string groupBy)
                     {
                         _currentGroupBy = groupBy;
+                        _userGroupBy = groupBy;
                     }
 
                     SortItems(_currentSortBy, _isAscending);
@@ -1334,12 +1339,18 @@ namespace Span.Views
         /// <summary>
         /// Public entry point for external group by trigger.
         /// </summary>
-        public void SetGroupByPublic(string groupBy) => SetGroupBy(groupBy);
+        /// <param name="isUserChoice">false면 다운로드 폴더의 자동 그룹처럼 설정에 저장하지 않는다.</param>
+        public void SetGroupByPublic(string groupBy, bool isUserChoice = true) => SetGroupBy(groupBy, isUserChoice);
 
-        private void SetGroupBy(string groupBy)
+        /// <summary>다운로드 폴더를 벗어날 때 사용자가 고른 그룹화로 되돌린다.</summary>
+        public void RestoreUserGroupBy() => SetGroupBy(_userGroupBy, isUserChoice: false);
+
+        private void SetGroupBy(string groupBy, bool isUserChoice = true)
         {
+            bool changed = _currentGroupBy != groupBy;
             _currentGroupBy = groupBy;
-            ApplyFiltersAndGrouping();
+            if (isUserChoice) _userGroupBy = groupBy;
+            if (changed) ApplyFiltersAndGrouping();
             SaveSortSettings();
             Helpers.DebugLogger.Log($"[DetailsModeView] Group By set to: {groupBy}");
         }
@@ -1564,7 +1575,7 @@ namespace Span.Views
             panel.Children.Add(header);
 
             // Get unique types from current items
-            var items = _unfilteredItems ?? GetCurrentItemsList();
+            var items = GetCurrentItemsList();
             var types = items
                 .Select(x => x is FolderViewModel ? "Folder" : (string.IsNullOrEmpty(x.FileType) ? "Unknown" : x.FileType))
                 .Distinct()
@@ -1735,8 +1746,7 @@ namespace Span.Views
         {
             if (ViewModel?.CurrentFolder == null) return;
 
-            // Get the base items (from unfiltered cache or current children)
-            var allItems = _unfilteredItems ?? GetCurrentItemsList();
+            var allItems = GetCurrentItemsList();
 
             // Apply filters
             var filtered = HasAnyFilter
@@ -1752,13 +1762,7 @@ namespace Span.Views
                     .Select(g => new Helpers.ItemGroup(Helpers.GroupByHelper.StripSortPrefix(g.Key) + " (" + g.Count() + ")", g))
                     .ToList();
 
-                var cvs = new CollectionViewSource
-                {
-                    Source = groups,
-                    IsSourceGrouped = true
-                };
-
-                DetailsListView.ItemsSource = cvs.View;
+                _groupRefresher.Show(groups);
             }
             else if (HasAnyFilter)
             {
@@ -1768,9 +1772,7 @@ namespace Span.Views
             else
             {
                 // No filters, no grouping — bind back to ViewModel
-                DetailsListView.SetBinding(
-                    ListView.ItemsSourceProperty,
-                    new Binding { Path = new PropertyPath("CurrentItems"), Mode = BindingMode.OneWay });
+                _groupRefresher.ShowUngrouped();
             }
         }
 
@@ -2023,7 +2025,7 @@ namespace Span.Views
                     DetailsListView.SelectedItem = null;
                 }
 
-                _unfilteredItems = null;
+                _groupRefresher.Detach();
                 _viewModel = null;
                 RootGrid.DataContext = null;
 

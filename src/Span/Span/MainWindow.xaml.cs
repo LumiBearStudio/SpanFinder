@@ -1125,8 +1125,8 @@ namespace Span
                         }
                         if (appSettings.Values.TryGetValue("MillerSortAsc", out var sasc) && sasc is bool sortAsc)
                             _currentSortAscending = sortAsc;
-                        if (appSettings.Values.TryGetValue("ViewGroupBy", out var vgb) && vgb is string grp)
-                            _currentGroupBy = grp;
+                        if (appSettings.Values.TryGetValue("UserGroupBy", out var vgb) && vgb is string grp)
+                            _currentGroupBy = _userGroupBy = grp;
                         UpdateSortButtonIcons();
                     }
                     catch { }
@@ -7214,42 +7214,48 @@ namespace Span
 
         // Group By state
         private string _currentGroupBy = "None";
+        // 사용자가 고른 그룹화 (다운로드 폴더의 자동 날짜 그룹 제외)
+        private string _userGroupBy = "None";
 
         string Services.IContextMenuHost.CurrentGroupBy => _currentGroupBy;
 
-        void Services.IContextMenuHost.ApplyGroupBy(string groupBy)
+        void Services.IContextMenuHost.ApplyGroupBy(string groupBy) => ApplyGroupByCore(groupBy, isUserChoice: true);
+
+        private void ApplyGroupByCore(string groupBy, bool isUserChoice)
         {
             _currentGroupBy = groupBy;
+            if (isUserChoice)
+            {
+                _userGroupBy = groupBy;
+                try
+                {
+                    // 이전 키 "ViewGroupBy"에는 다운로드 자동 그룹이 섞여 저장됐으므로 이어받지 않는다.
+                    Windows.Storage.ApplicationData.Current.LocalSettings.Values["UserGroupBy"] = groupBy;
+                }
+                catch { }
+            }
 
             // Details 뷰 — 자체 GroupBy 시스템 사용
             var detailsView = GetActiveDetailsView();
             if (detailsView != null && ViewModel.CurrentViewMode == Models.ViewMode.Details)
             {
-                detailsView.SetGroupByPublic(groupBy);
+                detailsView.SetGroupByPublic(groupBy, isUserChoice);
                 return;
             }
 
             // Icon/List 뷰 — FolderViewModel의 Children 기반 그룹핑
-            GetActiveIconView()?.ApplyGroupBy(groupBy);
-            GetActiveListView()?.ApplyGroupBy(groupBy);
-
-            // 설정 저장
-            try
-            {
-                var settings = Windows.Storage.ApplicationData.Current.LocalSettings;
-                settings.Values["ViewGroupBy"] = groupBy;
-            }
-            catch { }
+            GetActiveIconView()?.ApplyGroupBy(groupBy, isUserChoice);
+            GetActiveListView()?.ApplyGroupBy(groupBy, isUserChoice);
 
             Helpers.DebugLogger.Log($"[GroupBy] Applied: {groupBy}");
         }
 
         /// <summary>
         /// 다운로드 폴더 진입 시 children 로드 완료 후 DateModified 그룹핑 자동 적용.
-        /// 다운로드 폴더를 벗어나면 그룹핑 해제.
+        /// 다운로드 폴더를 벗어나면 사용자가 고른 그룹핑으로 복원.
         /// Miller Columns 모드에서는 그룹핑 미적용 (정렬만).
         /// </summary>
-        private bool _isDownloadsAutoGrouped;
+        private readonly HashSet<string> _downloadsAutoGroupedTabs = new(); // 자동 그룹은 탭마다 따로 켜진다
         private System.ComponentModel.PropertyChangedEventHandler? _downloadsLoadHandler;
         private FolderViewModel? _watchedDownloadsFolder;
 
@@ -7258,20 +7264,24 @@ namespace Span
             // 이전 감시 정리
             CleanupDownloadsLoadWatch();
 
-            if (ViewModel.CurrentViewMode == Models.ViewMode.MillerColumns) return;
-
+            var tabId = ViewModel.ActiveTab?.Id ?? string.Empty;
             var path = explorer.CurrentPath;
             bool isDownloads = !string.IsNullOrEmpty(path) && Helpers.KnownFolderHelper.IsDownloadsFolder(path);
 
             if (!isDownloads)
             {
-                if (_isDownloadsAutoGrouped)
+                if (_downloadsAutoGroupedTabs.Remove(tabId))
                 {
-                    _isDownloadsAutoGrouped = false;
-                    ((Services.IContextMenuHost)this).ApplyGroupBy("None");
+                    // 다운로드에 있는 동안 보기를 바꿨을 수 있으므로 이 탭의 모든 보기를 되돌린다.
+                    _currentGroupBy = _userGroupBy;
+                    if (_tabDetailsPanels.TryGetValue(tabId, out var details)) details.RestoreUserGroupBy();
+                    if (_tabIconPanels.TryGetValue(tabId, out var icons)) icons.RestoreUserGroupBy();
+                    if (_tabListPanels.TryGetValue(tabId, out var list)) list.RestoreUserGroupBy();
                 }
                 return;
             }
+
+            if (ViewModel.CurrentViewMode == Models.ViewMode.MillerColumns) return;
 
             // 다운로드 폴더 — children 로드 완료 후 그룹핑 적용
             var folder = explorer.CurrentFolder;
@@ -7280,8 +7290,8 @@ namespace Span
             if (folder.Children.Count > 0)
             {
                 // 이미 로드됨 (캐시) — 즉시 적용
-                _isDownloadsAutoGrouped = true;
-                ((Services.IContextMenuHost)this).ApplyGroupBy("DateModified");
+                _downloadsAutoGroupedTabs.Add(tabId);
+                ApplyGroupByCore("DateModified", isUserChoice: false);
                 return;
             }
 
@@ -7300,8 +7310,8 @@ namespace Span
                         if (ViewModel?.ActiveExplorer != null &&
                             Helpers.KnownFolderHelper.IsDownloadsFolder(ViewModel.ActiveExplorer.CurrentPath))
                         {
-                            _isDownloadsAutoGrouped = true;
-                            ((Services.IContextMenuHost)this).ApplyGroupBy("DateModified");
+                            _downloadsAutoGroupedTabs.Add(ViewModel.ActiveTab?.Id ?? string.Empty);
+                            ApplyGroupByCore("DateModified", isUserChoice: false);
                         }
                     });
                 }

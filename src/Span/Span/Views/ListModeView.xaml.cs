@@ -63,6 +63,7 @@ namespace Span.Views
 
                 _viewModel = value;
                 RootGrid.DataContext = _viewModel;
+                _groupRefresher.Attach(_viewModel);
 
                 if (_viewModel != null)
                 {
@@ -88,9 +89,15 @@ namespace Span.Views
         private string? _renameTargetPath;
         private bool _justFinishedRename = false;
 
+        private readonly Helpers.GroupedItemsRefresher _groupRefresher;
+
+        private bool IsGrouped => _currentGroupBy != "None" && !string.IsNullOrEmpty(_currentGroupBy);
+
         public ListModeView()
         {
             this.InitializeComponent();
+            _groupRefresher = new Helpers.GroupedItemsRefresher(
+                ListGridView, () => IsGrouped, RebuildGroupedListItems, val => _isSyncingSelection = val);
 
             // Set code-behind managed ItemsSource
             ListGridView.ItemsSource = _listItems;
@@ -278,6 +285,9 @@ namespace Span.Views
         /// </summary>
         private void RebuildListItems()
         {
+            // 그룹 모드에서는 _listItems가 화면에 없다. 다시 묶기는 _groupRefresher가 맡는다.
+            if (IsGrouped) return;
+
             if (ViewModel?.CurrentFolder == null)
             {
                 _listItems.Clear();
@@ -332,8 +342,16 @@ namespace Span.Views
         // ── Group By ──
         private string _currentGroupBy = "None";
 
-        public void ApplyGroupBy(string groupBy)
+        // 사용자가 이 보기에서 고른 그룹화 (다운로드 폴더의 자동 날짜 그룹 제외)
+        private string _userGroupBy = "None";
+
+        /// <summary>다운로드 폴더를 벗어날 때 사용자가 고른 그룹화로 되돌린다.</summary>
+        public void RestoreUserGroupBy() => ApplyGroupBy(_userGroupBy, isUserChoice: false);
+
+        public void ApplyGroupBy(string groupBy, bool isUserChoice = true)
         {
+            if (isUserChoice) _userGroupBy = groupBy;
+            if (_currentGroupBy == groupBy) return;
             _currentGroupBy = groupBy;
             RebuildGroupedListItems();
         }
@@ -360,12 +378,7 @@ namespace Span.Views
                 .Select(g => new Helpers.ItemGroup(Helpers.GroupByHelper.StripSortPrefix(g.Key) + " (" + g.Count() + ")", g))
                 .ToList();
 
-            var cvs = new Microsoft.UI.Xaml.Data.CollectionViewSource
-            {
-                Source = groups,
-                IsSourceGrouped = true
-            };
-            ListGridView.ItemsSource = cvs.View;
+            _groupRefresher.Show(groups);
         }
 
         /// <summary>
@@ -1151,6 +1164,7 @@ namespace Span.Views
                 _rightDragHelper?.Detach();
                 _rightDragHelper = null;
 
+                _groupRefresher.Detach();
                 _parentDotDotVm = null;
                 _listItems.Clear();
                 _viewModel = null;
